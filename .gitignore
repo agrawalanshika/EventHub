@@ -1,0 +1,23 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/
+*.log
+*.pem
+*.key
+docs/MASTER_PROMPT.md
+.ruff_cache/
+
+backend/.models/
+backend/documents/official/*.pdf
+
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local login credentials (never commit)
+backend/.admin-credentials.txt
