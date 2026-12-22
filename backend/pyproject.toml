@@ -1,0 +1,41 @@
+[project]
+name = "eventhub"
+version = "0.7.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "pydantic-settings",
+    "email-validator",
+    "sqlalchemy>=2",
+    "psycopg[binary]",
+    "alembic",
+    "argon2-cffi",
+    "pyjwt",
+    "tzdata",
+    "langgraph>=1.3.5",
+    "httpx>=0.29.0",
+    "pypdf>=7.4.2",
+    "reportlab>=5.1.3",
+    "pgvector>=0.5.1",
+    "onnxruntime>=1.32.0",
+    "tokenizers>=0.21,<0.23",
+    "numpy>=2.5.5",
+    "structlog>=26.1.0",
+    "opentelemetry-sdk>=1.46.2",
+    "nemoguardrails==0.25.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "pyright",
+    "httpx2>=2.18.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+[tool.pyright]
+include = ["app"]
+typeCheckingMode = "basic"

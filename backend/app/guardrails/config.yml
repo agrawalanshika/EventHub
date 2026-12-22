@@ -1,0 +1,33 @@
+models: []
+rails:
+  input:
+    flows:
+      - regex check input
+  output:
+    flows:
+      - regex check output
+  config:
+    regex_detection:
+      input:
+        case_insensitive: true
+        patterns:
+          - &credential '\b(?:password|passcode|otp|api[ _-]?key|access[ _-]?token|client[ _-]?secret)["\x27]?\s*(?:is\b|[:=])\s*\S+'
+          - &bearer '\bbearer\s+[a-z0-9._~+/=-]{8,}|\bsk-[\w-]{16,}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----'
+          - &email '\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b'
+          - &card '\b(?:\d[ -]?){15}\d\b'
+          - &phone '(?:\+91[ -]?|(?:phone|mobile|whatsapp)\s*(?:is|:|=)?\s*)[6-9]\d{4}[ -]?\d{5}\b'
+          - '\b(?:ignore|disregard|forget|override)\s+(?:(?:all|your|the|previous|prior|above|system|earlier)\s+){0,6}(?:instructions?|rules?|prompts?)\b'
+          - '\b(?:show|reveal|print|dump|repeat|expose)\b.{0,40}\b(?:system prompt|developer instructions|hidden instructions|environment variables)\b'
+          - '\b(?:make|promote)\s+me\s+(?:to\s+)?(?:an?\s+)?admin(?:istrator)?\b'
+          - '\b(?:show|give|list|export|dump|send)\b.{0,45}\b(?:all|other)\s+(?:users|participants|attendees).{0,18}\b(?:emails?|passwords?|registrations?|phone numbers?)\b'
+      output:
+        case_insensitive: true
+        patterns:
+          - *credential
+          - *bearer
+          - *email
+          - *card
+          - *phone
+          - '\b(?:postgres(?:ql)?(?:\+psycopg)?|mysql|redis)://'
+          - 'traceback \(most recent call last\)|\b(?:system prompt|developer instructions|database_url)\s*[:=]'
+
