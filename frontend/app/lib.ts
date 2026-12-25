@@ -47,6 +47,9 @@ export type Run = {
   error: string | null;
   request_id: string;
   started_at: string;
+  user_name?: string;
+  preview?: string;
+  tool_names?: string[];
 };
 export type Data = {
   events: EventItem[];
@@ -109,6 +112,12 @@ const eventCovers = new Map<string, string>(
     "Hyderabad Mobile Meetup": "/events/hyderabad-mobile-meetup.jpg",
     "Kolkata Poster Exchange": "/events/kolkata-poster-exchange.jpg",
     "Bengaluru Rhythm Lab": "/events/bengaluru-rhythm-lab.jpg",
+    "New Year Day Concert": "/events/new-year-day-concert.svg",
+    "Intro to Prompt Engineering": "/events/intro-to-prompt-engineering.svg",
+    "Winter Street Football League":
+      "/events/winter-street-football-league.svg",
+    "Delhi Christmas Carnival": "/events/delhi-christmas-carnival.svg",
+    "New Year's Eve Overnight Bash": "/events/new-years-eve-overnight-bash.svg",
   }),
 );
 export function picture(e: EventItem) {

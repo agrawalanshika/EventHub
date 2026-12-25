@@ -321,7 +321,55 @@ SHOWS: list[tuple[str, Category, int, int, int, int, str]] = [
         0,
         "A percussion collective layers live hand drums with electronic loops. Join the closing rhythm circle.",
     ),
+    (
+        "New Year Day Concert",
+        "Music",
+        9,
+        8,
+        20,
+        0,
+        "Start the year with a live set and a guest DJ on the harbour stage.",
+    ),
+    (
+        "Intro to Prompt Engineering",
+        "Workshops",
+        11,
+        9,
+        11,
+        0,
+        "A hands-on session on writing clear prompts, testing them and avoiding common mistakes.",
+    ),
+    (
+        "Winter Street Football League",
+        "Sports",
+        8,
+        10,
+        10,
+        0,
+        "Five-a-side matches for all skill levels, with referees and refreshments provided.",
+    ),
+    (
+        "Delhi Christmas Carnival",
+        "Music",
+        4,
+        1,
+        17,
+        0,
+        "Carols, a live band, hot chocolate and festive stalls by the river. Bring family and friends.",
+    ),
+    (
+        "New Year's Eve Overnight Bash",
+        "Music",
+        9,
+        7,
+        19,
+        0,
+        "Dance through the night with live acts and a DJ, a midnight countdown and breakfast at dawn.",
+    ),
 ]
+
+# Events that run longer than the default two hours.
+HOURS = {"New Year's Eve Overnight Bash": 11}
 
 
 def populate(db):
@@ -379,7 +427,7 @@ def populate(db):
                 date=start.date(),
                 time=start.time(),
                 starts_at=start,
-                ends_at=start + timedelta(hours=2),
+                ends_at=start + timedelta(hours=HOURS.get(title, 2)),
             ),
         )
     if temporary:
