@@ -420,6 +420,34 @@ type Trace = Run & {
     latency_ms: number;
   }[];
 };
+const label = (key: string) =>
+  key
+    .replace(/_id$/, " ID")
+    .replace(/_/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
+const shortId = (v: unknown) => {
+  const s = String(v);
+  return /^[\da-f]{8}-/i.test(s) ? s.slice(0, 8) + "…" : s;
+};
+function describe(out: Record<string, unknown>) {
+  const facts: string[] = [];
+  const matches = Number(out.matches ?? 0);
+  if (matches)
+    facts.push(
+      matches + (matches === 1 ? " event matched" : " events matched"),
+    );
+  if (out.available !== null && out.available !== undefined)
+    facts.push(
+      typeof out.available === "boolean"
+        ? out.available
+          ? "Seats available"
+          : "No seats left"
+        : "Seats available: " + out.available,
+    );
+  if (out.condition) facts.push("Condition: " + pretty(String(out.condition)));
+  if (out.clarification) facts.push("Asked the user to clarify");
+  return facts.length ? facts : ["Completed with no extra details"];
+}
 function TracePanel({ id }: { id: string }) {
   const [trace, set] = useState<Trace>(),
     [err, fail] = useState(""),
@@ -436,113 +464,223 @@ function TracePanel({ id }: { id: string }) {
       active = false;
     };
   }, [id, retry]);
+  if (err)
+    return <button onClick={() => bump(retry + 1)}>Retry · {err}</button>;
+  if (!trace) return <p className="muted">Loading activity…</p>;
+  const [kind, size] = trace.request.split(" - "),
+    [outcome, reply] = trace.response.split(" - ");
+  const meta: [string, string][] = [
+    ["Run ID", trace.id],
+    ["Request ID", trace.request_id],
+    ["User ID", trace.user_id],
+    ["Time", when(trace.started_at)],
+    ["Total latency", trace.latency_ms + " ms"],
+  ];
   return (
-    <div className="panel trace">
-      {err ? (
-        <button onClick={() => bump(retry + 1)}>Retry · {err}</button>
-      ) : !trace ? (
-        <p>Loading trace…</p>
-      ) : (
-        <>
-          <h3>{pretty(trace.intent)}</h3>
-          <p>
-            Run {trace.id}
-            <br />
-            Request {trace.request_id}
-            <br />
-            User {trace.user_id}
-            <br />
-            {when(trace.started_at)} · {trace.latency_ms} ms
-          </p>
-          <p>
-            Request summary · {trace.request}
-            <br />
-            Response summary · {trace.response}
-          </p>
-          {trace.error && (
-            <p role="alert">Request failed · HTTP {trace.error}</p>
-          )}
-          {trace.calls.map((x) => (
-            <div className="step" key={x.position}>
-              <b>
-                {x.position}. {x.tool}
-              </b>{" "}
-              · {x.latency_ms} ms
-              <p>
-                Input · {JSON.stringify(x.input)}
-                <br />
-                Result · {JSON.stringify(x.output)}
-              </p>
-              {x.error && <span role="alert">{x.error}</span>}
-            </div>
-          ))}
-          {!trace.calls.length && <p>No tool calls.</p>}
-        </>
-      )}
+    <div className="trace-body">
+      <dl className="facts">
+        {meta.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd title={v}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flow">
+        <div>
+          <small>Request</small>
+          <b>{pretty(kind)}</b>
+          <span>{size}</span>
+        </div>
+        <span aria-hidden>→</span>
+        <div>
+          <small>Response</small>
+          <b>{pretty(outcome)}</b>
+          <span>{reply}</span>
+        </div>
+      </div>
+      {trace.error && <p role="alert">Request failed · HTTP {trace.error}</p>}
+      <h4>Tool calls</h4>
+      {trace.calls.map((x) => (
+        <div className="step" key={x.position}>
+          <div className="step-head">
+            <b>
+              {x.position}. {x.tool}
+            </b>
+            <small>{x.latency_ms} ms</small>
+          </div>
+          <ul className="kv">
+            {Object.entries(x.input).map(([k, v]) => (
+              <li key={k} title={String(v)}>
+                <small>{label(k)}</small> {shortId(v)}
+              </li>
+            ))}
+          </ul>
+          <p className="result">{describe(x.output).join(" · ")}</p>
+          {x.error && <span role="alert">{x.error}</span>}
+        </div>
+      ))}
+      {!trace.calls.length && <p>No tool calls — answered without a tool.</p>}
     </div>
   );
 }
+const runStatus = (s: string) =>
+  s === "completed" ? "ok" : s === "failed" ? "error" : pretty(s);
+const stamp = (iso: string) => {
+  const d = new Date(iso),
+    two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+const dayOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const percentile = (values: number[], p: number) => {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[
+    Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)
+  ];
+};
 export function Activity(c: Context) {
   const [id, set] = useState(
       () => new URLSearchParams(location.search).get("run") || "",
     ),
-    [q, find] = useState("");
-  const rows = c.runs.filter((r) =>
-    [r.intent, r.id, r.request_id, r.status, r.user_id]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.toLowerCase()),
-  );
+    [status, setStatus] = useState("all"),
+    [tool, setTool] = useState(""),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState("");
+  const rows = c.runs
+    .filter((r) => {
+      const day = dayOf(r.started_at);
+      return (
+        (status === "all" || runStatus(r.status) === status) &&
+        (!tool ||
+          [r.intent, ...(r.tool_names ?? [])]
+            .join(" ")
+            .toLowerCase()
+            .includes(tool.toLowerCase())) &&
+        (!from || day >= from) &&
+        (!to || day <= to)
+      );
+    })
+    .sort((a, b) => +new Date(b.started_at) - +new Date(a.started_at));
+  const latencies = rows.map((r) => r.latency_ms),
+    errors = rows.filter((r) => r.status === "failed").length;
+  const stats: [string, string][] = [
+    ["Runs (current view)", String(rows.length)],
+    [
+      "Error rate",
+      rows.length ? Math.round((errors / rows.length) * 100) + "%" : "0%",
+    ],
+    ["p50 latency", percentile(latencies, 50) + " ms"],
+    ["p95 latency", percentile(latencies, 95) + " ms"],
+  ];
   return (
     <section className="page">
-      <Heading title="Agent activity" over="Admin workspace">
+      <Heading title="Agent Activity" over="Admin workspace">
         <Do action={c.refresh}>Refresh</Do>
       </Heading>
-      <label>
-        Find a recent run
+      <p className="lede">
+        Inspect LangGraph agent runs, tool calls, latency, and errors.
+      </p>
+      <div className="statrow">
+        {stats.map(([name, value]) => (
+          <div className="statcard" key={name}>
+            <small>{name}</small>
+            <b>{value}</b>
+          </div>
+        ))}
+      </div>
+      <div className="filters">
+        <select
+          aria-label="Status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="all">All statuses</option>
+          <option value="ok">ok</option>
+          <option value="clarify">clarification</option>
+          <option value="error">error</option>
+        </select>
         <input
           type="search"
-          placeholder="Run ID, user ID, intent or status"
-          value={q}
-          onChange={(e) => find(e.target.value)}
+          aria-label="Filter by tool name"
+          placeholder="Filter by tool name…"
+          value={tool}
+          onChange={(e) => setTool(e.target.value)}
         />
-      </label>
-      <div className="split">
-        <div>
-          {rows.map((r) => (
-            <div key={r.id}>
-              <button
-                className={
-                  "row w-full text-left " + (id === r.id ? "selected" : "")
-                }
-                onClick={() => set(id === r.id ? "" : r.id)}
-                aria-expanded={id === r.id}
-              >
-                <div>
-                  <h3>{pretty(r.intent)}</h3>
-                  <p>
-                    {when(r.started_at)} · {r.status} · {r.latency_ms} ms
-                  </p>
-                  <small>{r.id}</small>
-                </div>
-                <ArrowUpRight />
-              </button>
-              {id === r.id && (
-                <div className="narrow">
-                  <TracePanel id={id} />
-                </div>
-              )}
-            </div>
-          ))}
-          {!rows.length && <Empty>No matching runs.</Empty>}
-        </div>
-        <aside className="wide">
-          {id ? (
-            <TracePanel key={id} id={id} />
-          ) : (
-            <Empty>Select a run for its ordered tool calls.</Empty>
-          )}
-        </aside>
+        <input
+          type="date"
+          aria-label="From date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <input
+          type="date"
+          aria-label="To date"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+      </div>
+      <div className="tablecard">
+        <table className="runs">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>User</th>
+              <th>Request</th>
+              <th>Intent</th>
+              <th>Tools</th>
+              <th>Latency</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const open = id === r.id,
+                state = runStatus(r.status);
+              return [
+                <tr
+                  key={r.id}
+                  className={open ? "open" : ""}
+                  tabIndex={0}
+                  aria-expanded={open}
+                  onClick={() => set(open ? "" : r.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      set(open ? "" : r.id);
+                    }
+                  }}
+                >
+                  <td className="muted">{stamp(r.started_at)}</td>
+                  <td>{r.user_name || r.user_id.slice(0, 8)}</td>
+                  <td className="req" title={r.preview}>
+                    {r.preview || "—"}
+                  </td>
+                  <td className="muted">{pretty(r.intent)}</td>
+                  <td>{r.tool_names?.length ?? 0}</td>
+                  <td>{r.latency_ms} ms</td>
+                  <td>
+                    <span className={"badge " + state}>{state}</span>
+                  </td>
+                </tr>,
+                open && (
+                  <tr key={r.id + "-detail"} className="detail-row">
+                    <td colSpan={7}>
+                      <TracePanel key={r.id} id={r.id} />
+                      <button className="hide-run" onClick={() => set("")}>
+                        Hide activity
+                      </button>
+                    </td>
+                  </tr>
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
+        {!rows.length && <Empty>No matching runs.</Empty>}
       </div>
     </section>
   );

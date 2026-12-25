@@ -48,7 +48,7 @@ export function Meta({ e }: { e: EventItem }) {
   return (
     <div className="meta">
       <MapPin />
-      {[e.venue_name,e.city].filter(Boolean).join(", ")}
+      {[e.venue_name, e.city].filter(Boolean).join(", ")}
       <span>·</span>
       <Clock3 />
       {time(e)}

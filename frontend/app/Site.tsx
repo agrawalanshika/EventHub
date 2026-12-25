@@ -9,6 +9,7 @@ import AdminOverview from "./Overview";
 import DiscoverFooter from "./DiscoverFooter";
 import Discover from "./Discover";
 import Assistant from "./Assistant";
+import Shell from "./Shell";
 
 function Auth({ register }: { register: boolean }) {
   return (
@@ -110,33 +111,35 @@ function Header({ user, page, admin }: Context) {
   return (
     <header id="top">
       <Brand />
-      <nav className={open ? "open" : ""}>
-        {links.map(([url, name]) => (
-          <a
-            key={url}
-            className={
-              url === (page === "home" ? "/" : "/" + page.split("/")[0])
-                ? "active"
-                : ""
-            }
-            href={url}
-          >
-            {name}
-          </a>
-        ))}
-        {open && (
-          <>
-            <a href="/registrations">My registrations</a>
-            {admin && (
-              <>
-                <a href="/admin/overview">Overview</a>
-                <a href="/admin/users">Users</a>
-                <a href="/admin/agent-activity">Agent activity</a>
-              </>
-            )}
-          </>
-        )}
-      </nav>
+      {page !== "home" && (
+        <nav className={open ? "open" : ""}>
+          {links.map(([url, name]) => (
+            <a
+              key={url}
+              className={
+                url === (page === "home" ? "/" : "/" + page.split("/")[0])
+                  ? "active"
+                  : ""
+              }
+              href={url}
+            >
+              {name}
+            </a>
+          ))}
+          {open && (
+            <>
+              <a href="/registrations">My registrations</a>
+              {admin && (
+                <>
+                  <a href="/admin/overview">Overview</a>
+                  <a href="/admin/users">Users</a>
+                  <a href="/admin/agent-activity">Agent activity</a>
+                </>
+              )}
+            </>
+          )}
+        </nav>
+      )}
       <div className="actions flex">
         <button
           className="themeToggle"
@@ -205,8 +208,8 @@ function Header({ user, page, admin }: Context) {
                 </>
               )}
             </Modal>
-            <a className="btn small" href="/registrations">
-              My events
+            <a className="btn small" href="/dashboard">
+              {page === "home" ? "Open dashboard" : "My events"}
             </a>
           </>
         ) : (
@@ -217,14 +220,16 @@ function Header({ user, page, admin }: Context) {
             </a>
           </>
         )}
-        <button
-          className="menu"
-          aria-label="Menu"
-          aria-expanded={open}
-          onClick={() => set(!open)}
-        >
-          {open ? <X /> : <Menu />}
-        </button>
+        {page !== "home" && (
+          <button
+            className="menu"
+            aria-label="Menu"
+            aria-expanded={open}
+            onClick={() => set(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
+        )}
       </div>
     </header>
   );
@@ -279,47 +284,57 @@ export default function Site(props: Props) {
     notify,
   };
   const auth = page === "login" || page === "register";
+  const content = (
+    <>
+      {page === "home" && <Hero {...ctx} />}
+
+      {auth ? (
+        <Auth register={page === "register"} />
+      ) : error ? (
+        <section className={page === "home" ? "" : "page"}>
+          <p role="alert">{error}</p>
+          <button className="btn" onClick={refresh}>
+            Retry
+          </button>
+        </section>
+      ) : busy ? (
+        <section className={page === "home" ? "" : "page"}></section>
+      ) : page === "home" ? (
+        <Discover {...ctx} />
+      ) : page === "events" ? (
+        <Browser {...ctx} />
+      ) : page === "dashboard" ? (
+        <Dashboard {...ctx} />
+      ) : page === "registrations" ? (
+        <Passes {...ctx} />
+      ) : page === "venues" ? (
+        <Venues {...ctx} />
+      ) : page === "ai-assistant" ? (
+        <Assistant {...ctx} />
+      ) : page === "admin/overview" ? (
+        <AdminOverview {...ctx} />
+      ) : page === "admin/users" ? (
+        <Users {...ctx} />
+      ) : page === "admin/agent-activity" ? (
+        <Activity {...ctx} />
+      ) : (
+        <Detail {...ctx} />
+      )}
+    </>
+  );
+  const shell = !!user && page !== "home" && !auth;
   return (
     <>
-      <Header {...ctx} />
-      <main>
-        {page === "home" && <Hero {...ctx} />}
-        {auth ? (
-          <Auth register={page === "register"} />
-        ) : error ? (
-          <section className={page === "home" ? "" : "page"}>
-            <p role="alert">{error}</p>
-            <button className="btn" onClick={refresh}>
-              Retry
-            </button>
-          </section>
-        ) : busy ? (
-          <section className={page === "home" ? "" : "page"}>
-            <p role="status">Loading…</p>
-          </section>
-        ) : page === "home" ? (
-          <Discover {...ctx} />
-        ) : page === "events" ? (
-          <Browser {...ctx} />
-        ) : page === "dashboard" ? (
-          <Dashboard {...ctx} />
-        ) : page === "registrations" ? (
-          <Passes {...ctx} />
-        ) : page === "venues" ? (
-          <Venues {...ctx} />
-        ) : page === "ai-assistant" ? (
-          <Assistant {...ctx} />
-        ) : page === "admin/overview" ? (
-          <AdminOverview {...ctx} />
-        ) : page === "admin/users" ? (
-          <Users {...ctx} />
-        ) : page === "admin/agent-activity" ? (
-          <Activity {...ctx} />
-        ) : (
-          <Detail {...ctx} />
-        )}
-      </main>
-      {page === "home" ? (
+      {shell ? (
+        <Shell ctx={ctx}>{content}</Shell>
+      ) : (
+        <>
+          <Header {...ctx} />
+          <main>{content}</main>
+        </>
+      )}
+
+      {shell ? null : page === "home" ? (
         <DiscoverFooter admin={ctx.admin} />
       ) : (
         <footer>
