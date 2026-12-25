@@ -1,3 +1,5 @@
+import logging
+import re
 from time import monotonic
 from typing import Annotated
 from uuid import UUID
@@ -5,7 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import StringConstraints
-from sqlalchemy import select, text
+from sqlalchemy import func, literal_column, select, text
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from app.agent.graph import invoke
 from app.agent.nodes import Nodes
@@ -13,6 +16,7 @@ from app.agent.state import Answer, Question
 from app.core.logging import record, safe_call
 from app.core.security import DB, Actor, require_admin
 from app.guardrails import WITHHELD, check_input, safe_output
+from app.models import User
 from app.models.chat import Call, Run, Thread
 from app.schemas import Input
 from app.services import now
@@ -21,27 +25,59 @@ router = APIRouter()
 TURN_SECONDS = 30
 
 
+def preview(message: str) -> str:
+    """Short admin-facing request preview with contact and card details masked."""
+    text_ = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "[EMAIL]", message)
+    text_ = re.sub(r"\b(?:\d[ -]?){13,19}\b", "[CARD]", text_)
+    text_ = re.sub(r"\+?\d[\d ()-]{8,}\d", "[PHONE]", text_)
+    text_ = " ".join(text_.split())
+    return text_[:80] + ("…" if len(text_) > 80 else "")
+
+
 def activity():
-    return select(
-        Run.id,
-        Thread.user_id,
-        Run.intent,
-        Run.status,
-        Run.request_id,
-        Run.started_at,
-        Run.latency_ms,
-        Run.error,
-    ).join(Thread, Run.session_id == Thread.id)
+    tools = (
+        select(
+            func.string_agg(
+                Call.tool, aggregate_order_by(literal_column("','"), Call.position)
+            )
+        )
+        .where(Call.run_id == Run.id)
+        .scalar_subquery()
+    )
+    return (
+        select(
+            Run.id,
+            Thread.user_id,
+            User.name.label("user_name"),
+            Run.intent,
+            Run.status,
+            Run.request_id,
+            Run.started_at,
+            Run.latency_ms,
+            Run.error,
+            Run.message,
+            tools.label("tool_names"),
+        )
+        .join(Thread, Run.session_id == Thread.id)
+        .join(User, User.id == Thread.user_id)
+    )
+
+
+def listed(row, show_request=False):
+    item = dict(row)
+    message = item.pop("message", "") or ""
+    if show_request:
+        item["preview"] = preview(message)
+    names = item.pop("tool_names", None)
+    item["tool_names"] = names.split(",") if names else []
+    return item
 
 
 @router.get("/agent-runs")
 def recent_runs(actor: Actor, db: DB):
     require_admin(actor)
-    return (
-        db.execute(activity().order_by(Run.started_at.desc()).limit(100))
-        .mappings()
-        .all()
-    )
+    rows = db.execute(activity().order_by(Run.started_at.desc()).limit(200)).mappings()
+    return [listed(r, show_request=True) for r in rows]
 
 
 @router.get("/agent-runs/{id}")
@@ -50,7 +86,7 @@ def run_summary(id: UUID, actor: Actor, db: DB):
     summary = db.execute(activity().where(Run.id == id)).mappings().one_or_none()
     if summary is None:
         raise HTTPException(404, "Run not found.")
-    return summary
+    return listed(summary)
 
 
 def owned(db, user_id, key, lock=False):
@@ -163,7 +199,8 @@ def chat(
         run.status = "failed"
         run.error = str(exc.status_code)
         candidate = str(exc.detail)
-    except Exception:  # noqa: BLE001 - retain failed run without disclosing private exceptions
+    except Exception:
+        logging.getLogger("uvicorn.error").exception("Agent run %s failed", run.id)
         run.status = "failed"
         run.error = "500"
         candidate = "The assistant could not complete this request."

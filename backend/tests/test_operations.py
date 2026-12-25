@@ -242,7 +242,11 @@ def test_complete_conversation(weekend, policies, admin):
     path = "agent-runs/" + policy["run_id"]
     summary = call("GET", path, admin)
     assert summary["intent"] == POLICY and summary["status"] == "completed"
-    assert summary in call("GET", "agent-runs", admin)
+    listed = [
+        {k: v for k, v in row.items() if k != "preview"}
+        for row in call("GET", "agent-runs", admin)
+    ]
+    assert summary in listed
     assert summary["user_id"] == call("GET", "auth/me", user)["id"]
     call("GET", path, user, code=403)
     call("GET", "agent-runs", user, code=403)
