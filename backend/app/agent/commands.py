@@ -84,6 +84,16 @@ def command(raw, context):
         return Plan(
             tool="search_events", arguments={"q": match[1], "weekend": True}
         ), bool(match[2])
+    ask = re.fullmatch(
+        r"(?:(?:tell me|let me know|show me|find me|find) )?(?:if )?"
+        r"(?:(?:do you have|are there|is there|there (?:is|are)|have you got) )?"
+        r"(?:any|some|an?) (?:upcoming |new )?([\w -]{2,40}?) events?",
+        message,
+    )
+    if ask and not re.search(
+        r"\b(if|unless|only|not|except|without|register|cancel)\b", ask[1]
+    ):
+        return Plan(tool="search_events", arguments={"q": ask[1]}), False
     for pattern, tool in [
         (
             rf"(?:register me|sign me up)(?: (?:for|to) (?:event )?({TARGET}))?",
@@ -152,3 +162,37 @@ def command(raw, context):
     ):
         return Plan(tool="clarify"), False
     return None, False
+
+
+_THANKS = re.compile(
+    r"(?:ok(?:ay)?,? |great,? |awesome,? |perfect,? )?"
+    r"(?:thank ?you|thanks|thank u|thx|ty|cheers)"
+    r"(?: so much| a lot| very much| again| a ton)?(?: (?:eventhub|assistant|bot))?"
+)
+_ACK = re.compile(
+    r"(?:ok(?:ay)?|great|awesome|perfect|cool|nice|got it|alright|sounds good)"
+)
+_BYE = re.compile(
+    r"(?:ok(?:ay)?,? )?(?:bye|goodbye|good ?night|see you(?: later| soon)?|cya)"
+)
+_HELLO = re.compile(
+    r"(?:hi+|hello+|hey+|hola|good (?:morning|afternoon|evening))"
+    r"(?: there| eventhub| assistant)?"
+)
+
+
+def smalltalk(raw):
+    """Fixed replies for thanks, greetings and goodbyes, so no model call is needed."""
+    message = re.sub(r"[^\w\s,']", "", raw.strip().lower()).strip()
+    if _THANKS.fullmatch(message):
+        return "You're welcome! Let me know if you'd like to find another event or check anything else."
+    if _ACK.fullmatch(message):
+        return "Glad to help! Just ask if you want to find or book another event."
+    if _BYE.fullmatch(message):
+        return "Goodbye! Enjoy your events."
+    if _HELLO.fullmatch(message):
+        return (
+            "Hello! I can help you find events, check seats, register or cancel a "
+            "booking, and answer questions about event policies. What would you like to do?"
+        )
+    return None

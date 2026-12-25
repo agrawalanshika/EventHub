@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.agent import provider
+from app.agent.commands import smalltalk
 from app.agent.policy import route
 from app.agent.state import AgentState, Plan
 from app.core.config import zone
@@ -54,6 +55,10 @@ class Nodes:
             raise HTTPException(409, "Tool limit reached.")
         proposal = self.next_plan
         from_model = False
+        chat = None if state["repeat"] else smalltalk(state["message"])
+        if chat:
+            self.run.intent = "small_talk"
+            return {"intent": "small_talk", "final_response": chat}
         if not state["repeat"]:
             proposal, self.signup, self.conditional = route(
                 state["message"], self.context

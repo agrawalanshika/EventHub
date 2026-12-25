@@ -34,7 +34,7 @@ def propose(message, context, timeout):
     body = {
         "model": model,
         "temperature": 0,
-        "max_tokens": 800,
+        "max_tokens": 1500,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": SYSTEM},
@@ -84,6 +84,8 @@ def propose(message, context, timeout):
 
 def _json_object(text):
     """Accept the first {...} object even if the model wrapped it in prose or fences."""
+    # Reasoning models can spend the whole token budget thinking and return null.
+    text = text or ""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("no JSON object")
